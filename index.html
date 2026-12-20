@@ -69,7 +69,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 <div id="login"><div class="lb"><div style="font-size:40px">🏪</div><h1>КУЛБА Pro</h1><p id="lsub">Системаи ҳисобкитоб</p>
 <select id="lr"><option value="o">Роҳбар</option><option value="s">Кассир</option></select><input type="password" id="lp" placeholder="Рамз" autocomplete="current-password"><button class="b" onclick="doLogin()">Ворид шудан</button><button class="b g" id="mk" onclick="doCreate()" style="display:none;font-size:12px">Бори аввал? Сохтани ҳисоб бо ҳамин рамз</button><div id="lerr"></div></div></div>
 <div id="app">
-<div class="hd"><div class="ht"><b>🏪 КУЛБА Pro <small id="dot" style="font-size:12px"></small></b><div><button class="own" onclick="openRep()">📊</button><button class="own" onclick="openSet()">⚙️</button><button onclick="logout()">⏻</button></div></div>
+<div class="hd"><div class="ht"><b>🏪 КУЛБА Pro <small id="dot" style="font-size:12px"></small></b><div><button class="own" onclick="openAI()">🤖</button><button class="own" onclick="openRep()">📊</button><button class="own" onclick="openSet()">⚙️</button><button onclick="logout()">⏻</button></div></div>
 <div class="st own"><div>Анбор<b id="h1">0</b></div><div>Фуруш<b id="h2">0</b></div><div>Фоида<b id="h3">0</b></div><div>Қарз<b id="h4">0</b></div></div></div>
 <div class="tn">
 <button class="tb on own" onclick="tab('d',this)"><span>📊</span>Асосӣ</button>
@@ -406,6 +406,38 @@ function receipt(o){
  x.fillStyle='#999';x.textAlign='center';x.font='24px sans-serif';x.fillText('Ташаккур барои харид!',W/2,H-40)}
 function shareRc(){const c=$('rc');c.toBlob(b=>{const f=new File([b],'chek.png',{type:'image/png'});
  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='chek.png';document.body.appendChild(a);a.click();a.remove()}})}
+/* ---- Ёрдамчии ИИ: рақамҳоро барнома ҳисоб мекунад, ИИ танҳо ҷавоб менависад ---- */
+const AI_URL='https://kulba-ai.mir721092.workers.dev/';
+function aiFacts(q){
+  const t=q.toLowerCase(),td=ymd(new Date()),mo=td.slice(0,7),has=r=>r.test(t),F=[];
+  const A=s=>s.qty*s.price,Pf=s=>s.qty*(s.price-s.cost);
+  const ts=DB.sales.filter(s=>ymd(s.date)===td),ms=DB.sales.filter(s=>ymd(s.date).slice(0,7)===mo);
+  const ex=DB.expenses.filter(e=>ymd(e.date).slice(0,7)===mo),te=sum(DB.expenses.filter(e=>ymd(e.date)===td),e=>e.amount),me=sum(ex,e=>e.amount);
+  const C=clients().find(c=>c.name.length>2&&t.includes(c.name.toLowerCase()));
+  const all=!C&&!has(/имрӯз|сегодня|моҳ|месяц|қарз|долг|тамом|кам|остат|анбор|машҳур|зиёд|бештар|топ|хароҷот|харочот|расход/);
+  if(C)F.push('Мизоҷ '+C.name+': ҷамъи харид '+fmt(C.spent)+' TJS, '+C.orders.size+' маротиба харид кардааст, қарзи ҳозира '+fmt(C.debt)+' TJS.');
+  if(has(/имрӯз|сегодня/)||all)F.push('Имрӯз: фуруш '+fmt(sum(ts,A))+' TJS ('+new Set(ts.map(s=>s.order)).size+' фармоиш), фоидаи умумӣ '+fmt(sum(ts,Pf))+', хароҷот '+fmt(te)+', фоидаи соф '+fmt(sum(ts,Pf)-te)+' TJS.');
+  if(has(/моҳ|месяц/)||all)F.push('Ин моҳ: фуруш '+fmt(sum(ms,A))+' TJS, фоидаи умумӣ '+fmt(sum(ms,Pf))+', хароҷот '+fmt(me)+', фоидаи соф '+fmt(sum(ms,Pf)-me)+' TJS.');
+  if(has(/қарз|долг/)||all){const D=DB.debts.filter(d=>d.amount>0).sort((a,b)=>b.amount-a.amount);
+    F.push('Қарзи мизоҷон: '+fmt(sum(D,d=>d.amount))+' TJS ('+D.length+' нафар).'+(D.length?' Калонтаринҳо: '+D.slice(0,5).map(d=>d.name+' '+fmt(d.amount)).join('; ')+'.':'')+' Қарзи шумо ба молрасонҳо: '+fmt(sum(DB.suppliers,s=>s.debt))+' TJS.')}
+  if(has(/тамом|кам|остат|анбор/)||all){const L=DB.inventory.filter(x=>x.qty<=(x.min==null?5:x.min));
+    F.push(L.length?'Молҳои кам ё тамом ('+L.length+'): '+L.slice(0,12).map(x=>x.name+' — '+x.qty+' '+x.unit).join('; ')+'.':'Молҳои тамомшаванда нест.')}
+  if(has(/машҳур|зиёд|бештар|топ/)){const g=Object.create(null);ms.forEach(s=>{const o=g[s.name]||(g[s.name]={q:0,r:0,u:s.unit});o.q+=s.qty;o.r+=A(s)});
+    F.push('Молҳои аз ҳама бештар фурӯхташудаи ин моҳ: '+(Object.keys(g).sort((a,b)=>g[b].r-g[a].r).slice(0,5).map(n=>n+' '+fmt(g[n].q)+' '+g[n].u+' ('+fmt(g[n].r)+' TJS)').join('; ')||'маълумот нест')+'.')}
+  if(has(/хароҷот|харочот|расход/)){const c=Object.create(null);ex.forEach(e=>c[e.type]=(c[e.type]||0)+e.amount);
+    F.push('Хароҷоти ин моҳ: '+fmt(me)+' TJS'+(Object.keys(c).length?' ('+Object.keys(c).map(k=>k+' '+fmt(c[k])).join('; ')+')':'')+'.')}
+  return F.join('\n')}
+function openAI(){
+  showM('<h3>🤖 Ёрдамчӣ</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+['Имрӯз чанд фурӯш шуд?','Кӣ қарздор аст?','Кадом молҳо тамом мешаванд?','Ин моҳ фоида чанд аст?','Кадом мол бештар фурӯхта шуд?'].map(q=>'<button class="b g" style="margin:0;width:auto;padding:8px 12px;font-size:13px" onclick="aiAsk(this.textContent)">'+q+'</button>').join('')+'</div><input id="aiq" placeholder="Саволатонро нависед..." onkeydown="if(event.key===\'Enter\')aiAsk()"><button class="b" onclick="aiAsk()">Пурсидан</button><div id="aio" style="margin-top:10px"></div><button class="b g" onclick="closeM()">Пӯшидан</button>')}
+async function aiAsk(q){
+  q=(q||$('aiq').value).trim();if(!q)return;$('aiq').value=q;
+  const f=aiFacts(q);
+  $('aio').innerHTML='<div class="cd"><h4>📋 Рақамҳо (дақиқ)</h4><div style="white-space:pre-wrap;font-size:14px">'+esc(f)+'</div></div><div class="cd" id="aia"><h4>🤖 Ёрдамчӣ</h4><i>Андеша карда истодааст…</i></div>';
+  const set=h=>{const a=$('aia');if(a)a.innerHTML='<h4>🤖 Ёрдамчӣ</h4>'+h};
+  try{
+    const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:'Факты магазина (точные, посчитаны программой):\n'+f+'\n\nВопрос владельца: '+q+'\n\nОтветь коротко, используя ТОЛЬКО эти факты. Ничего не пересчитывай и не выдумывай чисел. Отвечай на языке вопроса.'}]})});
+    const j=await r.json();set(j.answer?esc(j.answer):'<i>Ҷавоб нарасид. Рақамҳои болоӣ дурустанд.</i>')
+  }catch(e){set('<i>Ба ИИ пайваст нашуд. Рақамҳои болоӣ дурустанд.</i>')}}
 function openRep(){const ms=new Set([ymd(new Date()).slice(0,7)]);DB.sales.concat(DB.expenses).forEach(x=>ms.add(ymd(x.date).slice(0,7)));
  showM('<h3>📊 Ҳисоботи моҳона</h3><select id="rm" onchange="rRep()">'+[...ms].sort().reverse().map(m=>'<option>'+m+'</option>').join('')+'</select><div id="rb" style="margin-top:10px"></div><button class="b" onclick="shareRep()">📤 Фиристодан (матн)</button><button class="b g" onclick="closeM()">Пӯшидан</button>');rRep()}
 function repData(){const m=$('rm').value,inM=d=>ymd(d).slice(0,7)===m,S=DB.sales.filter(s=>inM(s.date)),E=DB.expenses.filter(e=>inM(e.date));
